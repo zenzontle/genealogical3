@@ -33,7 +33,6 @@ export type HealthIssue = {
 };
 
 const DAY = 86_400_000;
-const YEAR = 365.2425;
 /** An estimate has no recorded tolerance, so allow this many years either way. */
 export const ABOUT_TOLERANCE_YEARS = 10;
 export const MIN_PARENT_AGE = 12;
@@ -67,7 +66,15 @@ export function dateBounds(date: DateValue): Bounds | null {
     latest: dayNumber(date.year + margin, 12, 31),
   };
 }
-const years = (days: number) => Math.floor(days / YEAR);
+/** Whole calendar years from one day number to a later one, as birthdays count them. */
+function years(from: number, to: number) {
+  const start = new Date(from * DAY),
+    end = new Date(to * DAY);
+  const beforeAnniversary =
+    end.getUTCMonth() < start.getUTCMonth() ||
+    (end.getUTCMonth() === start.getUTCMonth() && end.getUTCDate() < start.getUTCDate());
+  return end.getUTCFullYear() - start.getUTCFullYear() - Number(beforeAnniversary);
+}
 const today = (now: Date) => dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
 
 type ParentLink = Extract<Relation, { type: 'parent' }>;
@@ -145,20 +152,20 @@ export function findTreeIssues(
     }
     // An adoptive parent's age and death don't limit when the child was born.
     if (r.kind === 'adoptive') continue;
-    if (parentBorn && years(childBorn.latest - parentBorn.earliest) < MIN_PARENT_AGE)
+    if (parentBorn && years(parentBorn.earliest, childBorn.latest) < MIN_PARENT_AGE)
       add({
         rule: 'parent-too-young',
         severity: 'unlikely',
-        message: `${name(parent.id)} was at most ${years(childBorn.latest - parentBorn.earliest)} when ${name(child)} was born.`,
+        message: `${name(parent.id)} was at most ${years(parentBorn.earliest, childBorn.latest)} when ${name(child)} was born.`,
         hint,
         personIds,
       });
     const maxAge = parent.sex === 'female' ? MAX_MOTHER_AGE : MAX_PARENT_AGE;
-    if (parentBorn && years(childBorn.earliest - parentBorn.latest) > maxAge)
+    if (parentBorn && years(parentBorn.latest, childBorn.earliest) > maxAge)
       add({
         rule: 'parent-too-old',
         severity: 'unlikely',
-        message: `${name(parent.id)} was at least ${years(childBorn.earliest - parentBorn.latest)} when ${name(child)} was born.`,
+        message: `${name(parent.id)} was at least ${years(parentBorn.latest, childBorn.earliest)} when ${name(child)} was born.`,
         hint,
         personIds,
       });
@@ -253,20 +260,23 @@ export function findTreeIssues(
   for (const p of tree.people) {
     const birth = born.get(p.id),
       death = died.get(p.id);
-    if (birth && !death && p.lifeStatus !== 'deceased' && years(current - birth.latest) > MAX_AGE)
+    if (birth && !death && p.lifeStatus !== 'deceased' && years(birth.latest, current) > MAX_AGE)
       add({
         rule: 'implausible-age',
-        severity: 'unlikely',
-        message: `${name(p.id)} would be at least ${years(current - birth.latest)} years old.`,
-        hint: p.lifeStatus === 'living' ? 'They are marked as living.' : undefined,
+        // An unknown status is only incomplete; a living status is probably a mistake.
+        severity: p.lifeStatus === 'living' ? 'unlikely' : 'incomplete',
+        message:
+          p.lifeStatus === 'living'
+            ? `${name(p.id)} is marked as living but would be at least ${years(birth.latest, current)} years old.`
+            : `${name(p.id)} would be at least ${years(birth.latest, current)} years old, but isn't marked as deceased.`,
         personIds: [p.id],
         fix: { kind: 'mark-deceased', personId: p.id },
       });
-    if (birth && death && years(death.earliest - birth.latest) > MAX_AGE)
+    if (birth && death && years(birth.latest, death.earliest) > MAX_AGE)
       add({
         rule: 'long-life',
         severity: 'unlikely',
-        message: `${name(p.id)} lived at least ${years(death.earliest - birth.latest)} years.`,
+        message: `${name(p.id)} lived at least ${years(birth.latest, death.earliest)} years.`,
         personIds: [p.id],
       });
     if (!p.name.trim())

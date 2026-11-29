@@ -66,6 +66,23 @@ describe('Tree check panel', () => {
     expect(props.onShow).toHaveBeenLastCalledWith(issues[2]);
   });
 
+  it('keeps keyboard focus in the list when a fix resolves its issue', async () => {
+    const user = userEvent.setup();
+    const props = { onShow: vi.fn(), onClose: vi.fn() };
+    const view = render(<TreeHealthPanel issues={issues} onFix={() => {}} {...props} />);
+    const onFix = vi.fn(() =>
+      view.rerender(<TreeHealthPanel issues={[issues[0], issues[2]]} onFix={onFix} {...props} />),
+    );
+    view.rerender(<TreeHealthPanel issues={issues} onFix={onFix} {...props} />);
+    await user.click(screen.getByRole('button', { name: 'Mark deceased' }));
+    expect(onFix).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open connection' }));
+    // Showing a person leaves focus on the button that was pressed.
+    const show = screen.getByRole('button', { name: 'Show' });
+    await user.click(show);
+    expect(document.activeElement).toBe(show);
+  });
+
   it('closes with Escape without letting the editor clear the selection', async () => {
     const user = userEvent.setup();
     const props = panel();

@@ -232,25 +232,51 @@ describe('tree check', () => {
     ]);
   });
 
-  it('suggests marking very old people deceased', () => {
+  it('suggests marking very old people deceased, and flags them if marked living', () => {
     const f = family();
     const old = f.person('Old', { born: year(1900) }),
       living = f.person('Living', { born: full('1905-11-28'), lifeStatus: 'living' }),
-      young = f.person('Young', { born: full('1905-11-30') });
+      young = f.person('Young', { born: full('1905-11-30'), lifeStatus: 'living' });
     f.person('Deceased', { born: year(1800), lifeStatus: 'deceased' });
     f.person('Estimate', { born: about(1910) });
     f.tree.people.forEach((p, i) => {
       if (i) f.parent(f.tree.people[0], p, 'guardian');
     });
+    // An unknown status is only incomplete, so it doesn't count as a problem.
     expect(f.only('implausible-age')).toMatchObject([
       {
+        severity: 'unlikely',
+        personIds: [living.id],
+        message: 'Living is marked as living but would be at least 121 years old.',
+        fix: { kind: 'mark-deceased', personId: living.id },
+      },
+      {
+        severity: 'incomplete',
         personIds: [old.id],
-        message: 'Old would be at least 125 years old.',
+        message: "Old would be at least 125 years old, but isn't marked as deceased.",
         fix: { kind: 'mark-deceased', personId: old.id },
       },
-      { personIds: [living.id], hint: 'They are marked as living.' },
     ]);
+    expect(f.issues().filter(isProblem)).toHaveLength(1);
+    // A day short of their 121st birthday.
     expect(f.only('implausible-age').map((issue) => issue.personIds[0])).not.toContain(young.id);
+  });
+
+  it('counts ages in calendar years, so exact birthdays across 1900 are not off by one', () => {
+    const f = family();
+    const parent = f.person('Parent', { born: full('1896-03-01') }),
+      child = f.person('Child', { born: full('1908-03-01') });
+    f.parent(parent, child);
+    expect(f.only('parent-too-young')).toEqual([]);
+    child.born = full('1908-02-29');
+    expect(f.only('parent-too-young')[0].message).toBe(
+      'Parent was at most 11 when Child was born.',
+    );
+    const long = f.person('Long', { born: full('1803-11-30'), died: full('1924-11-29') });
+    f.parent(parent, long, 'guardian');
+    expect(f.only('long-life')).toEqual([]);
+    long.died = full('1924-11-30');
+    expect(f.only('long-life')[0].message).toBe('Long lived at least 121 years.');
   });
 
   it('flags long lives, unnamed people, unconnected people and unassigned links', () => {

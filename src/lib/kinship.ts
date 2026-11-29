@@ -78,13 +78,13 @@ function stepLabel(step: KinshipStep, sex: Person['sex']): string {
   return r.kind === 'step' ? `step${term}` : term;
 }
 /** Ordinary parents and partners who aren't recorded as former or unmarried. */
-const inLawLink = (r: FamilyLink) =>
+const ordinaryLink = (r: FamilyLink) =>
   r.type === 'partner'
     ? r.status !== 'former' && r.union !== 'unmarried'
     : ['biological', 'adoptive', 'unspecified'].includes(r.kind);
 /** Names the in-law relatives a partner brings, or returns '' for any other path. */
 function inLawLabel(steps: KinshipStep[], sex: Person['sex']): string {
-  if (!steps.every((step) => inLawLink(step.relation))) return '';
+  if (!steps.every((step) => ordinaryLink(step.relation))) return '';
   switch (steps.map((step) => step.direction).join(' ')) {
     case 'partner up':
       return terms(sex, 'father-in-law', 'mother-in-law', 'parent-in-law');
@@ -284,8 +284,11 @@ export function kinshipPathIds(homeId: string, match: KinshipMatch) {
 }
 
 /** The person where a path stops going up and starts going down, such as the shared
- * grandparent of two cousins. Direct lines and paths through partners have none. */
+ * grandparent of two cousins. Direct lines, paths through partners and paths through
+ * step or guardian links have none. */
 export function commonAncestorId(match: KinshipMatch): string | null {
+  if (match.steps.some((step) => step.relation.type !== 'parent' || !ordinaryLink(step.relation)))
+    return null;
   const turn = match.steps.findIndex((step) => step.direction !== 'up');
   if (turn <= 0 || match.steps.slice(turn).some((step) => step.direction !== 'down')) return null;
   return match.steps[turn - 1].personId;

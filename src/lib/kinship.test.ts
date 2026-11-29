@@ -436,5 +436,12 @@ describe('relationships between any two people', () => {
     expect(commonAncestorId(primary(child))).toBeNull();
     expect(commonAncestorId(primary(spouse))).toBeNull();
     expect(commonAncestorId({ label: '', steps: [] })).toBeNull();
+    // A step or guardian link means the turning point isn't a shared ancestor.
+    const stepParent = f.person('StepParent'),
+      stepSibling = f.person('StepSibling');
+    f.parent(stepParent, f.home, 'step');
+    f.parent(stepParent, stepSibling);
+    expect(primary(stepSibling).label).toBe('Stepparent → child');
+    expect(commonAncestorId(primary(stepSibling))).toBeNull();
   });
 });

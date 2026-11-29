@@ -172,10 +172,12 @@ export default function App() {
     [people, relations],
   );
   const healthProblems = healthIssues.filter(isProblem).length;
-  // The person chosen to relate the selected person to; null means deliberately none.
+  // The person chosen to relate the selected person to; null means deliberately none. The
+  // choice holds only while the same other cards are selected alongside that person.
   const [comparison, setComparison] = useState<{
     treeId: string;
     personId: string;
+    alongside: string;
     otherId: string | null;
   } | null>(null);
   const [dateDrafts, setDateDrafts] = useState<Record<string, LifeDates>>({});
@@ -756,17 +758,23 @@ export default function App() {
       )
       .map((node) => node.id);
   }, [nodes, people, canvasView]);
+  const selectedAlongside = selectedPersonIds
+    .filter((id) => id !== selectedId)
+    .sort()
+    .join(',');
   /** An explicit choice wins; otherwise two selected cards are compared with each other. */
   const compareId = useMemo(() => {
     if (!selectedId || !treeId) return null;
     const chosen =
-      comparison?.treeId === treeId && comparison.personId === selectedId
+      comparison?.treeId === treeId &&
+      comparison.personId === selectedId &&
+      comparison.alongside === selectedAlongside
         ? comparison.otherId
         : selectedPersonIds.length === 2 && selectedPersonIds.includes(selectedId)
           ? selectedPersonIds.find((id) => id !== selectedId)!
           : null;
     return chosen && chosen !== selectedId && people?.some((p) => p.id === chosen) ? chosen : null;
-  }, [comparison, treeId, selectedId, selectedPersonIds, people]);
+  }, [comparison, treeId, selectedId, selectedAlongside, selectedPersonIds, people]);
   const compared = useMemo(() => {
     if (!compareId || !selectedId || !people || !relations) return null;
     return {
@@ -1756,7 +1764,12 @@ export default function App() {
                     pathShown: !!kinshipPath && !!compareId,
                   }}
                   onCompare={(otherId) =>
-                    setComparison({ treeId: tree!.id, personId: selected.id, otherId })
+                    setComparison({
+                      treeId: tree!.id,
+                      personId: selected.id,
+                      alongside: selectedAlongside,
+                      otherId,
+                    })
                   }
                   onFocus={(mode) =>
                     changeView(

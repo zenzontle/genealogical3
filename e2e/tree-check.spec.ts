@@ -60,6 +60,11 @@ test('relates the selected person to anyone and highlights that path', async ({ 
 
 test('relates two selected cards to each other', async ({ page }) => {
   await buildFamily(page);
+  // A choice made for Dee alone doesn't carry over to a new pair of cards.
+  await selectPerson(page, 'Dee');
+  await detailsPanel(page)
+    .getByRole('combobox', { name: 'Relationship to' })
+    .selectOption({ label: 'Eve' });
   await selectPerson(page, 'Bea');
   // Dee was added last, so their card sits on top of Cal's.
   await personCard(page, 'Dee').click({ modifiers: ['Shift'] });
@@ -76,22 +81,25 @@ test('checks the tree and fixes or shows each problem', async ({ page }) => {
   await setBirthYear(page, '1990');
   await selectPerson(page, 'Bea');
   await setBirthYear(page, '1800');
-  await expect(toggle).toHaveAccessibleName('Check tree, 2 possible problems');
+  // Bea's age is only incomplete, since her status is unknown; it isn't counted.
+  await expect(toggle).toHaveAccessibleName('Check tree, 1 possible problem');
 
   await toggle.click();
   const check = page.getByRole('region', { name: 'Tree check' });
   await expect(check).toBeFocused();
-  await expect(check.getByRole('status')).toHaveText('2 unlikely');
+  await expect(check.getByRole('status')).toHaveText('1 unlikely · 1 to tidy up');
   const old = check.getByRole('listitem').filter({ hasText: 'Bea would be at least' });
   await old.getByRole('button', { name: 'Mark deceased' }).click();
-  await expect(toggle).toHaveAccessibleName('Check tree, 1 possible problem');
+  await expect(old).toHaveCount(0);
+  await expect(check.getByRole('status')).toHaveText('1 unlikely');
   await expect(detailsPanel(page).getByRole('combobox', { name: 'Status' })).toHaveValue(
     'deceased',
   );
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(toggle).toHaveAccessibleName('Check tree, 2 possible problems');
-
   const young = check.getByRole('listitem').filter({ hasText: 'Bea was at least 189' });
+  await expect(young.getByRole('button', { name: 'Show' })).toBeFocused();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(old).toHaveCount(1);
+
   await young.getByRole('button', { name: 'Show' }).click();
   await expect(detailsPanel(page).getByRole('heading', { name: 'Ana', exact: true })).toBeVisible();
   await expect(check).toBeVisible();

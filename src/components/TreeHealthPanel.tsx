@@ -31,6 +31,22 @@ export function TreeHealthPanel({
     // Scrolling could shift the canvas sideways while the details panel slides away.
     panelRef.current?.focus({ preventScroll: true });
   }, []);
+  // A fix usually resolves its issue, removing the focused button with it. Keep keyboard
+  // users in the list by focusing the issue that took its place.
+  const actedOn = useRef<number | null>(null);
+  useEffect(() => {
+    const index = actedOn.current;
+    actedOn.current = null;
+    const panel = panelRef.current;
+    if (index === null || !panel || panel.contains(document.activeElement)) return;
+    const items = panel.querySelectorAll('li');
+    const next = items[Math.min(index, items.length - 1)]?.querySelector('button');
+    (next ?? panel).focus({ preventScroll: true });
+  });
+  const act = (issue: HealthIssue, action: () => void) => {
+    actedOn.current = issues.indexOf(issue);
+    action();
+  };
   const summary = groups
     .map(({ severity, count: [one, many] }) => {
       const count = issues.filter((issue) => issue.severity === severity).length;
@@ -90,7 +106,7 @@ export function TreeHealthPanel({
                         <button
                           type="button"
                           className="button subtle"
-                          onClick={() => onShow(issue)}
+                          onClick={() => act(issue, () => onShow(issue))}
                         >
                           {issue.relationId ? 'Open connection' : 'Show'}
                         </button>
@@ -98,7 +114,7 @@ export function TreeHealthPanel({
                           <button
                             type="button"
                             className="button subtle"
-                            onClick={() => onFix(issue.fix!)}
+                            onClick={() => act(issue, () => onFix(issue.fix!))}
                           >
                             {fixLabel(issue.fix)}
                           </button>
