@@ -77,6 +77,26 @@ function stepLabel(step: KinshipStep, sex: Person['sex']): string {
       : terms(sex, 'son', 'daughter', 'child');
   return r.kind === 'step' ? `step${term}` : term;
 }
+/** Ordinary parents and partners who aren't recorded as former or unmarried. */
+const inLawLink = (r: FamilyLink) =>
+  r.type === 'partner'
+    ? r.status !== 'former' && r.union !== 'unmarried'
+    : ['biological', 'adoptive', 'unspecified'].includes(r.kind);
+/** Names the in-law relatives a partner brings, or returns '' for any other path. */
+function inLawLabel(steps: KinshipStep[], sex: Person['sex']): string {
+  if (!steps.every((step) => inLawLink(step.relation))) return '';
+  switch (steps.map((step) => step.direction).join(' ')) {
+    case 'partner up':
+      return terms(sex, 'father-in-law', 'mother-in-law', 'parent-in-law');
+    case 'down partner':
+      return terms(sex, 'son-in-law', 'daughter-in-law', 'child-in-law');
+    case 'partner up down':
+    case 'up down partner':
+      return terms(sex, 'brother-in-law', 'sister-in-law', 'sibling-in-law');
+    default:
+      return '';
+  }
+}
 const capitalize = (label: string) => label.charAt(0).toUpperCase() + label.slice(1);
 function routeSteps(route: Route): KinshipStep[] {
   const steps: KinshipStep[] = [];
@@ -91,10 +111,10 @@ function labelRoute(
   halfSibling = false,
 ): string {
   if (route.family) return capitalize(familyLabel(route.up, route.down, person.sex, halfSibling));
+  const steps = routeSteps(route);
   return capitalize(
-    routeSteps(route)
-      .map((step) => stepLabel(step, people.get(step.personId)!.sex))
-      .join(' → '),
+    inLawLabel(steps, person.sex) ||
+      steps.map((step) => stepLabel(step, people.get(step.personId)!.sex)).join(' → '),
   );
 }
 function routePriority(route: Route): number {
@@ -261,4 +281,12 @@ export function kinshipPathIds(homeId: string, match: KinshipMatch) {
     people: new Set([homeId, ...match.steps.map((step) => step.personId)]),
     relations: new Set(match.steps.map((step) => step.relation.id)),
   };
+}
+
+/** The person where a path stops going up and starts going down, such as the shared
+ * grandparent of two cousins. Direct lines and paths through partners have none. */
+export function commonAncestorId(match: KinshipMatch): string | null {
+  const turn = match.steps.findIndex((step) => step.direction !== 'up');
+  if (turn <= 0 || match.steps.slice(turn).some((step) => step.direction !== 'down')) return null;
+  return match.steps[turn - 1].personId;
 }

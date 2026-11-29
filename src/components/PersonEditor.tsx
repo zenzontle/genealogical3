@@ -11,6 +11,7 @@ import { DateInput } from './DateInput';
 import { HomePersonToggle } from './HomePersonToggle';
 import { KinshipSummary } from './KinshipSummary';
 import { RelationshipFields } from './RelationshipFields';
+import { RelationshipFinder } from './RelationshipFinder';
 import { SexIcon } from './SexIcon';
 import { partnerKinshipLabel, type KinshipResult } from '../lib/kinship';
 import { PortraitUpload } from './PortraitUpload';
@@ -45,6 +46,8 @@ export function PersonEditor({
   onRemoveRelation,
   onUpdateRelation,
   view,
+  comparison,
+  onCompare,
   onFocus,
   onToggleCollapse,
   onClose,
@@ -66,6 +69,14 @@ export function PersonEditor({
   onRemoveRelation: (id: string) => void;
   onUpdateRelation: (relation: Relation) => void;
   view: { focus: FocusMode | null; collapsed: boolean; pathShown: boolean };
+  /** Another person to relate this one to, and whether that path is on the canvas. */
+  comparison: {
+    other: Person | null;
+    kinship?: KinshipResult;
+    reverse?: KinshipResult;
+    pathShown: boolean;
+  };
+  onCompare: (otherId: string | null) => void;
   onFocus: (mode: FocusMode | null) => void;
   onToggleCollapse: () => void;
   onClose: () => void;
@@ -154,6 +165,15 @@ export function PersonEditor({
           Collapse
         </button>
       </div>
+      <RelationshipFinder
+        person={person}
+        other={comparison.other}
+        people={people}
+        kinship={comparison.kinship}
+        reverse={comparison.reverse}
+        highlighted={comparison.pathShown}
+        onChoose={onCompare}
+      />
       <PortraitUpload person={person} onChange={onPortraitChange} />
       <div className="field-grid">
         <label>
