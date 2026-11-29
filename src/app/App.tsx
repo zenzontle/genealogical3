@@ -25,6 +25,7 @@ import {
   FileText,
   Heart,
   Home,
+  ListChecks,
   Menu,
   Network,
   PanelRightClose,
@@ -42,6 +43,8 @@ import { BrandMark } from '../components/BrandMark';
 import { GitHubIcon } from '../components/GitHubIcon';
 import { PersonEditor } from '../components/PersonEditor';
 import { RelationshipEditor } from '../components/RelationshipEditor';
+import { TreeHealthPanel } from '../components/TreeHealthPanel';
+import { findTreeIssues, isProblem, type HealthFix, type HealthIssue } from '../lib/treeHealth';
 import { HomeScreen } from '../components/HomeScreen';
 import { useDriveWorkspace } from '../hooks/useDriveWorkspace';
 import { HeaderPersonSearch } from '../components/HeaderPersonSearch';
@@ -162,6 +165,21 @@ export default function App() {
     [people, relations, homePersonId],
   );
   const home = tree?.people.find((p) => p.id === tree.homePersonId) || null;
+  const [healthOpen, setHealthOpen] = useState(false);
+  const healthButtonRef = useRef<HTMLButtonElement>(null);
+  const healthIssues = useMemo(
+    () => (people && relations ? findTreeIssues({ people, relations }) : []),
+    [people, relations],
+  );
+  const healthProblems = healthIssues.filter(isProblem).length;
+  // The person chosen to relate the selected person to; null means deliberately none. The
+  // choice holds only while the same other cards are selected alongside that person.
+  const [comparison, setComparison] = useState<{
+    treeId: string;
+    personId: string;
+    alongside: string;
+    otherId: string | null;
+  } | null>(null);
   const [dateDrafts, setDateDrafts] = useState<Record<string, LifeDates>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedRelationId, setSelectedRelationId] = useState<string | null>(null);
@@ -466,6 +484,8 @@ export default function App() {
       setSelectedRelationId(null);
       setTreeView(null);
       setPendingCenter(null);
+      setComparison(null);
+      setHealthOpen(false);
       setDriveFile(
         link
           ? {
@@ -738,16 +758,42 @@ export default function App() {
       )
       .map((node) => node.id);
   }, [nodes, people, canvasView]);
+  const selectedAlongside = selectedPersonIds
+    .filter((id) => id !== selectedId)
+    .sort()
+    .join(',');
+  /** An explicit choice wins; otherwise two selected cards are compared with each other. */
+  const compareId = useMemo(() => {
+    if (!selectedId || !treeId) return null;
+    const chosen =
+      comparison?.treeId === treeId &&
+      comparison.personId === selectedId &&
+      comparison.alongside === selectedAlongside
+        ? comparison.otherId
+        : selectedPersonIds.length === 2 && selectedPersonIds.includes(selectedId)
+          ? selectedPersonIds.find((id) => id !== selectedId)!
+          : null;
+    return chosen && chosen !== selectedId && people?.some((p) => p.id === chosen) ? chosen : null;
+  }, [comparison, treeId, selectedId, selectedAlongside, selectedPersonIds, people]);
+  const compared = useMemo(() => {
+    if (!compareId || !selectedId || !people || !relations) return null;
+    return {
+      kinship: calculateKinships({ people, relations, homePersonId: compareId }).get(selectedId),
+      reverse: calculateKinships({ people, relations, homePersonId: selectedId }).get(compareId),
+    };
+  }, [compareId, selectedId, people, relations]);
   const kinshipPath = useMemo(() => {
-    if (!homePersonId || !selectedId || selectedId === homePersonId) return null;
-    if (selectedPersonIds.length > 1) return null;
-    const match = kinships.get(selectedId)?.primary;
+    if (!selectedId) return null;
+    const origin = compareId ?? homePersonId;
+    if (!origin || selectedId === origin) return null;
+    if (!compareId && selectedPersonIds.length > 1) return null;
+    const match = (compareId ? compared?.kinship : kinships.get(selectedId))?.primary;
     if (!match?.steps.length) return null;
-    const path = kinshipPathIds(homePersonId, match);
+    const path = kinshipPathIds(origin, match);
     // A partly hidden path would lead nowhere on the canvas.
     if (canvasView && [...path.people].some((id) => !canvasView.visible.has(id))) return null;
     return path;
-  }, [homePersonId, selectedId, selectedPersonIds, kinships, canvasView]);
+  }, [homePersonId, compareId, compared, selectedId, selectedPersonIds, kinships, canvasView]);
   const expandBranch = useCallback(
     (id: string) =>
       setTreeView((view) => view && { ...view, collapsed: view.collapsed.filter((c) => c !== id) }),
@@ -874,6 +920,21 @@ export default function App() {
     selectPerson(id);
     setPendingCenter({ treeId: current.id, personId: id });
   };
+  const showIssue = (issue: HealthIssue) => {
+    const current = treeRef.current;
+    const relation = current?.relations.find((r) => r.id === issue.relationId);
+    if (!current || !relation) {
+      jumpToPerson(issue.personIds[0]);
+      return;
+    }
+    const [personId] = issue.personIds;
+    if (canvasView && issue.personIds.some((id) => !canvasView.visible.has(id))) setTreeView(null);
+    setNodes((all) => all.map((node) => ({ ...node, selected: false })));
+    selectPartner(relation.id);
+    setPendingCenter({ treeId: current.id, personId });
+  };
+  // Goes through the same path as the Status field, so unsaved date edits are kept.
+  const fixIssue = (fix: HealthFix) => editLifeDates(fix.personId, { lifeStatus: 'deceased' });
   const saveNow = async (requirePersistence = false) => {
     if (!treeRef.current || draftTree.current) return;
     const count = supersedeSaves();
@@ -1553,8 +1614,37 @@ export default function App() {
                   <button className="button subtle" onClick={fitTree} ref={fitButtonRef}>
                     Fit tree
                   </button>
+                  <button
+                    type="button"
+                    ref={healthButtonRef}
+                    className="button subtle tree-check-toggle"
+                    aria-expanded={healthOpen}
+                    aria-controls={healthOpen ? 'tree-check' : undefined}
+                    aria-label={`Check tree${healthProblems ? `, ${healthProblems} possible ${healthProblems === 1 ? 'problem' : 'problems'}` : ''}`}
+                    title="Check the tree for date and relationship problems"
+                    onClick={() => setHealthOpen((open) => !open)}
+                  >
+                    <ListChecks size={16} aria-hidden="true" />
+                    <span className="tree-check-toggle-label">Check</span>
+                    {healthProblems > 0 && (
+                      <span className="tree-check-badge" aria-hidden="true">
+                        {healthProblems > 99 ? '99+' : healthProblems}
+                      </span>
+                    )}
+                  </button>
                 </div>
               </div>
+              {healthOpen && tree && (
+                <TreeHealthPanel
+                  issues={healthIssues}
+                  onShow={showIssue}
+                  onFix={fixIssue}
+                  onClose={() => {
+                    setHealthOpen(false);
+                    healthButtonRef.current?.focus();
+                  }}
+                />
+              )}
               {tree && (
                 <ReactFlow
                   nodes={canvas.nodes}
@@ -1665,8 +1755,22 @@ export default function App() {
                     focus:
                       canvasView?.focus?.personId === selected.id ? canvasView.focus.mode : null,
                     collapsed: !!canvasView && !!treeView?.collapsed.includes(selected.id),
-                    pathShown: !!kinshipPath,
+                    pathShown: !!kinshipPath && !compareId,
                   }}
+                  comparison={{
+                    other: tree!.people.find((p) => p.id === compareId) || null,
+                    kinship: compared?.kinship,
+                    reverse: compared?.reverse,
+                    pathShown: !!kinshipPath && !!compareId,
+                  }}
+                  onCompare={(otherId) =>
+                    setComparison({
+                      treeId: tree!.id,
+                      personId: selected.id,
+                      alongside: selectedAlongside,
+                      otherId,
+                    })
+                  }
                   onFocus={(mode) =>
                     changeView(
                       (view) => ({ ...view, focus: mode && { personId: selected.id, mode } }),

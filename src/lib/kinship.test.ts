@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateKinships,
+  commonAncestorId,
   describeKinshipPath,
   kinshipPathIds,
   partnerKinshipLabel,
@@ -345,5 +346,102 @@ describe('kinshipPathIds', () => {
     const path = kinshipPathIds(f.home.id, f.results().get(grandparent.id)!.primary);
     expect([...path.people]).toEqual(['Home', 'Parent', 'Grandparent']);
     expect([...path.relations]).toEqual(['Parent-Home', 'Grandparent-Parent']);
+  });
+});
+
+describe('in-law relatives', () => {
+  it('names relatives a current partner brings', () => {
+    const f = family();
+    const spouse = f.person('Spouse'),
+      motherInLaw = f.person('MotherInLaw', 'female'),
+      brotherInLaw = f.person('BrotherInLaw', 'male'),
+      parent = f.person('Parent'),
+      sister = f.person('Sister', 'female'),
+      sistersHusband = f.person('SistersHusband', 'male'),
+      daughter = f.person('Daughter', 'female'),
+      sonInLaw = f.person('SonInLaw', 'male');
+    f.partner(f.home, spouse);
+    f.parent(motherInLaw, spouse);
+    f.parent(motherInLaw, brotherInLaw);
+    f.parent(parent, f.home);
+    f.parent(parent, sister);
+    f.partner(sister, sistersHusband);
+    f.parent(f.home, daughter);
+    f.partner(daughter, sonInLaw);
+    expect(f.label(motherInLaw)).toBe('Mother-in-law');
+    expect(f.label(brotherInLaw)).toBe('Brother-in-law');
+    expect(f.label(sistersHusband)).toBe('Brother-in-law');
+    expect(f.label(sonInLaw)).toBe('Son-in-law');
+    motherInLaw.sex = '';
+    expect(f.label(motherInLaw)).toBe('Parent-in-law');
+  });
+
+  it('keeps former, unmarried and step links as explicit paths', () => {
+    const f = family();
+    const spouse = f.person('Spouse', 'female'),
+      mother = f.person('Mother', 'female'),
+      stepParent = f.person('StepParent'),
+      stepChild = f.person('StepChild');
+    f.partner(f.home, spouse, 'former');
+    f.parent(mother, spouse);
+    f.parent(stepParent, stepChild, 'step');
+    f.partner(f.home, stepParent, 'current', 'unmarried');
+    expect(f.label(mother)).toBe('Ex-wife → mother');
+    expect(f.label(stepChild)).toBe('Partner → stepchild');
+    const link = f.tree.relations[0] as Extract<Relation, { type: 'partner' }>;
+    link.status = 'unspecified';
+    link.union = 'unspecified';
+    expect(f.label(mother)).toBe('Mother-in-law');
+  });
+});
+
+describe('relationships between any two people', () => {
+  it('works from any person, not only the home person', () => {
+    const f = family();
+    const grandparent = f.person('Grandparent', 'female'),
+      a = f.person('A'),
+      b = f.person('B'),
+      cousin = f.person('Cousin', 'male'),
+      child = f.person('Child');
+    f.parent(grandparent, a);
+    f.parent(grandparent, b);
+    f.parent(a, f.home);
+    f.parent(b, cousin);
+    f.parent(cousin, child);
+    const fromCousin = calculateKinships({ ...f.tree, homePersonId: cousin.id });
+    expect(fromCousin.get(f.home.id)!.primary.label).toBe('1st cousin');
+    expect(fromCousin.get(child.id)!.primary.label).toBe('Child');
+    const fromChild = calculateKinships({ ...f.tree, homePersonId: child.id });
+    expect(fromChild.get(f.home.id)!.primary.label).toBe('1st cousin once removed');
+    expect(commonAncestorId(fromChild.get(f.home.id)!.primary)).toBe(grandparent.id);
+    // The tree's own home person is unaffected.
+    expect(f.label(cousin)).toBe('1st cousin');
+  });
+
+  it('finds a common ancestor only where a path turns from going up to going down', () => {
+    const f = family();
+    const parent = f.person('Parent'),
+      grandparent = f.person('Grandparent'),
+      sibling = f.person('Sibling'),
+      spouse = f.person('Spouse'),
+      child = f.person('Child');
+    f.parent(grandparent, parent);
+    f.parent(parent, f.home);
+    f.parent(parent, sibling);
+    f.partner(f.home, spouse);
+    f.parent(f.home, child);
+    const primary = (p: Person) => f.results().get(p.id)!.primary;
+    expect(commonAncestorId(primary(sibling))).toBe(parent.id);
+    expect(commonAncestorId(primary(grandparent))).toBeNull();
+    expect(commonAncestorId(primary(child))).toBeNull();
+    expect(commonAncestorId(primary(spouse))).toBeNull();
+    expect(commonAncestorId({ label: '', steps: [] })).toBeNull();
+    // A step or guardian link means the turning point isn't a shared ancestor.
+    const stepParent = f.person('StepParent'),
+      stepSibling = f.person('StepSibling');
+    f.parent(stepParent, f.home, 'step');
+    f.parent(stepParent, stepSibling);
+    expect(primary(stepSibling).label).toBe('Stepparent → child');
+    expect(commonAncestorId(primary(stepSibling))).toBeNull();
   });
 });

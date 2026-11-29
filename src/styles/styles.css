@@ -2697,3 +2697,156 @@ textarea::placeholder {
 .local-dialog dd {
   margin: 0.25rem 0 1rem;
 }
+.tree-check-toggle {
+  position: relative;
+}
+.tree-check-badge {
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--bg);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  text-align: center;
+}
+.tree-check {
+  position: absolute;
+  z-index: 6;
+  top: 64px;
+  right: 18px;
+  width: min(370px, calc(100% - 36px));
+  max-height: calc(100% - 140px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px var(--shadow);
+}
+.tree-check:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tree-check-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.85rem 0.85rem 0.6rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.tree-check-header h2 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+.tree-check-header p {
+  margin: 0.2rem 0 0;
+}
+.tree-check-empty {
+  margin: 0;
+  padding: 1rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.tree-check-groups {
+  overflow-y: auto;
+  padding: 0.35rem 1rem 0.9rem;
+}
+.tree-check-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.65rem 0 0.4rem;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.tree-check-group h3 span {
+  color: var(--text-muted);
+}
+.tree-check-group.is-conflict h3 {
+  color: var(--danger);
+}
+.tree-check-group.is-unlikely h3 {
+  color: var(--gold);
+}
+.tree-check-group.is-incomplete h3 {
+  color: var(--blue);
+}
+.tree-check-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.tree-check-group li {
+  padding: 0.55rem 0.65rem;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
+}
+.tree-check-group li p {
+  margin: 0;
+}
+.tree-check-group li p.tiny {
+  margin-top: 0.2rem;
+}
+.tree-check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.45rem;
+}
+.tree-check-actions .button {
+  min-height: 30px;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.7rem;
+}
+.relationship-finder {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+}
+.relationship-finder > label {
+  color: var(--text-muted);
+}
+.relationship-answer {
+  padding: 0.6rem 0.7rem;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.relationship-answer p {
+  margin: 0;
+}
+.relationship-answer p + p {
+  margin-top: 0.3rem;
+}
+.relationship-answer strong {
+  color: var(--copper);
+}
+.relationship-answer .kinship-summary {
+  margin-top: 0.4rem;
+}
+@media (max-width: 700px) {
+  .tree-check-toggle-label {
+    display: none;
+  }
+  .tree-check {
+    top: 108px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(100% - 124px);
+  }
+}
