@@ -17,12 +17,10 @@ trustLockfile: false
 # New install scripts require review; approvals apply only to reviewed versions.
 strictDepBuilds: true
 
-# Legacy releases without provenance, still required by @babel/core 7 and
-# eslint-plugin-react (semver) and @types/node 22 (undici-types). Registry
-# signatures and lockfile integrity verified on 2026-10-30. Review these
-# exact-version exceptions by 2026-11-30.
+# Legacy release without provenance, still required by @types/node 22. Registry
+# signature and lockfile integrity verified on 2026-10-30. Review this
+# exact-version exception by 2026-11-30.
 trustPolicyExclude:
-  - semver@6.3.1
   - undici-types@6.21.0
 
 # eslint-plugin-react 7.37.5 declares eslint <=9 but no newer release exists. Only
